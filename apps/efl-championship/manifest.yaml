@@ -1,0 +1,159 @@
+gdn: 1
+id: efl-championship
+version: 0.1.0
+name: EFL Championship
+author: JakeOverstreet
+description: Live EFL Championship scores, GOAL! celebration alerts, goalscorers, standings, and club spotlight with unlimited team customization. Powered by open ESPN feeds — no API key required.
+category: Sports
+entry: app.star
+
+width: 192
+height: 32
+refresh: 300
+
+pages:
+  - live
+  - scores
+  - results
+  - table
+  - club
+
+inputs:
+  - key: teams
+    app_input_type: selection
+    type: choice
+    label: Tracked clubs
+    default: "WOL"
+    choices:
+      - "BIR"
+      - "BLK"
+      - "BOL"
+      - "BRC"
+      - "BUR"
+      - "CAR"
+      - "CHA"
+      - "DER"
+      - "LCN"
+      - "MID"
+      - "MIL"
+      - "NOR"
+      - "PNE"
+      - "POR"
+      - "QPR"
+      - "SHU"
+      - "SOU"
+      - "STK"
+      - "SWA"
+      - "WAT"
+      - "WBA"
+      - "WHU"
+      - "WOL"
+      - "WXM"
+    help: Select any number of EFL Championship clubs (no limit) to track across live scores, matchday board, results, and standings.
+  - key: showall
+    app_input_type: checkbox
+    type: string
+    label: Show all 24 teams
+    default: "false"
+    help: Enable to show all 24 EFL Championship clubs across the matchday board and league table regardless of the club selection above.
+  - key: spotlight
+    app_input_type: dropdown
+    type: choice
+    label: Spotlight club
+    default: "WOL"
+    choices:
+      - "AUTO"
+      - "BIR"
+      - "BLK"
+      - "BOL"
+      - "BRC"
+      - "BUR"
+      - "CAR"
+      - "CHA"
+      - "DER"
+      - "LCN"
+      - "MID"
+      - "MIL"
+      - "NOR"
+      - "PNE"
+      - "POR"
+      - "QPR"
+      - "SHU"
+      - "SOU"
+      - "STK"
+      - "SWA"
+      - "WAT"
+      - "WBA"
+      - "WHU"
+      - "WOL"
+      - "WXM"
+    help: Featured club on the CLUB page and prioritized for live match and GOAL! banners. AUTO picks the first club in your selection.
+  - key: goalalert
+    app_input_type: dropdown
+    type: choice
+    label: Goal celebration banner
+    default: "live"
+    choices:
+      - "live"
+      - "always"
+      - "off"
+    help: Trigger the pixel-art GOAL! celebration screen on live goals (live), showcase it on recent scoring matches (always), or use the standard match view (off).
+  - key: timezone
+    app_input_type: dropdown
+    type: choice
+    label: Time zone
+    default: "America/New_York"
+    help: Local time zone for fixture kickoffs. Daylight saving time is applied automatically.
+    choices:
+      - "Pacific/Honolulu"
+      - "America/Anchorage"
+      - "America/Los_Angeles"
+      - "America/Phoenix"
+      - "America/Denver"
+      - "America/Chicago"
+      - "America/Mexico_City"
+      - "America/New_York"
+      - "America/Bogota"
+      - "America/Halifax"
+      - "America/Sao_Paulo"
+      - "America/Argentina/Buenos_Aires"
+      - "UTC"
+      - "Europe/Lisbon"
+      - "Europe/Dublin"
+      - "Europe/London"
+      - "Europe/Madrid"
+      - "Europe/Paris"
+      - "Europe/Amsterdam"
+      - "Europe/Berlin"
+      - "Europe/Rome"
+      - "Europe/Stockholm"
+      - "Europe/Warsaw"
+      - "Africa/Lagos"
+      - "Europe/Athens"
+      - "Europe/Helsinki"
+      - "Africa/Johannesburg"
+      - "Europe/Moscow"
+      - "Africa/Nairobi"
+      - "Asia/Dubai"
+      - "Asia/Karachi"
+      - "Asia/Kolkata"
+      - "Asia/Dhaka"
+      - "Asia/Bangkok"
+      - "Asia/Jakarta"
+      - "Asia/Shanghai"
+      - "Asia/Singapore"
+      - "Asia/Hong_Kong"
+      - "Australia/Perth"
+      - "Asia/Tokyo"
+      - "Asia/Seoul"
+      - "Australia/Adelaide"
+      - "Australia/Brisbane"
+      - "Australia/Sydney"
+      - "Australia/Melbourne"
+      - "Pacific/Auckland"
+      - "Atlantic/Reykjavik"
+      - "Europe/Kyiv"
+      - "Europe/Istanbul"
+      - "Africa/Cairo"
+      - "Asia/Jerusalem"
+      - "Asia/Manila"
