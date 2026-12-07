@@ -1,16 +1,18 @@
 # DESIGN. EFL Championship ticker suite for a 192x32 GLANCE Scroll display.
 # Black ground throughout, all content held inside the scroll safe zone
 # (x 8..183) so neighboring apps in the ticker stream never bleed together.
-# Original pixel-art club shields (including an Old Gold & Black wolf crest for
-# Wolverhampton Wanderers) identify each club at a glance without external image
-# fetches or trademarked files. Red is reserved for LIVE status and relegation,
-# green for automatic promotion and upcoming kickoffs, and gold/amber for
-# playoffs and GOAL! celebrations.
+# True-to-life pixel-art PNG club crests (native 16x16 for match cards and
+# native 26x26 for the club spotlight, with hard-edge alpha for crisp LED
+# readability) identify every club at a glance, backed by a fallback shield
+# sprite for any unrecognized opponent. Red is reserved for LIVE status and
+# relegation, green for automatic promotion and upcoming kickoffs, and
+# gold/amber for playoffs and GOAL! celebrations.
 #
 # Data: ESPN public EFL Championship (eng.2) feeds — free, open, no API key.
 #   - Live / current matchday scoreboard: ttl 60s (kept tight for live goals)
-#   - Monthly scoreboard (recent results, goalscorers, upcoming): ttl 300s
+#   - Monthly scoreboard (+ adjacent month near month boundaries): ttl 300-3600s
 #   - League standings (24 clubs, W-D-L, GD, PTS): ttl 900s
+#   - Club season schedule (5-match form on CLUB page): ttl 900s
 # Refresh is 300s in manifest.yaml so users can pick any number of teams (1..24)
 # via multi-select with zero combination cap.
 
@@ -36,32 +38,32 @@ PROMO_GREEN = "#00E676"
 WARN_AMBER = "#F59E0B"
 
 # 2026-27 EFL Championship clubs:
-# abbr -> [espn_id, short_name, primary_hex, secondary_hex, crest_pattern]
+# abbr -> [espn_id, short_name, primary_hex, secondary_hex]
 CLUBS = {
-    "BIR": ["392", "BIRMINGHAM", "#1E6BFF", "#FFFFFF", "halves"],
-    "BLK": ["365", "BLACKBURN",  "#1E6BFF", "#FFFFFF", "halves"],
-    "BOL": ["358", "BOLTON",     "#F4F7FF", "#2563EB", "solid"],
-    "BRC": ["333", "BRISTOL C",  "#EF4444", "#FFFFFF", "solid"],
-    "BUR": ["379", "BURNLEY",    "#A82858", "#6CD4FF", "halves"],
-    "CAR": ["347", "CARDIFF",    "#1D70FF", "#FFFFFF", "solid"],
-    "CHA": ["372", "CHARLTON",   "#E11D48", "#FFFFFF", "solid"],
-    "DER": ["374", "DERBY",      "#F4F7FF", "#475569", "solid"],
-    "LCN": ["314", "LINCOLN",    "#EF4444", "#FFFFFF", "stripes"],
-    "MID": ["369", "BORO",       "#EF4444", "#FFFFFF", "hoops"],
-    "MIL": ["391", "MILLWALL",   "#2563EB", "#FFFFFF", "solid"],
-    "NOR": ["381", "NORWICH",    "#FFE600", "#00C853", "hoops"],
-    "PNE": ["394", "PRESTON",    "#F4F7FF", "#2563EB", "solid"],
-    "POR": ["385", "PORTSMOUTH", "#1D70FF", "#FDB913", "solid"],
-    "QPR": ["334", "QPR",        "#1D70FF", "#FFFFFF", "hoops"],
-    "SHU": ["398", "SHEFF UTD",  "#EF4444", "#FFFFFF", "stripes"],
-    "SOU": ["376", "SOUTHAMPTON","#EF4444", "#FFFFFF", "stripes"],
-    "STK": ["336", "STOKE",      "#EF4444", "#FFFFFF", "stripes"],
-    "SWA": ["318", "SWANSEA",    "#F4F7FF", "#64748B", "solid"],
-    "WAT": ["395", "WATFORD",    "#FFE600", "#EF4444", "hoops"],
-    "WBA": ["383", "WEST BROM",  "#2563EB", "#FFFFFF", "stripes"],
-    "WHU": ["371", "WEST HAM",   "#A83254", "#6CD4FF", "halves"],
-    "WOL": ["380", "WOLVES",     "#FDB913", "#18181B", "wolf"],
-    "WXM": ["352", "WREXHAM",    "#EF4444", "#00C853", "halves"],
+    "BIR": ["392", "BIRMINGHAM", "#1E6BFF", "#FFFFFF"],
+    "BLK": ["365", "BLACKBURN",  "#1E6BFF", "#FFFFFF"],
+    "BOL": ["358", "BOLTON",     "#F4F7FF", "#2563EB"],
+    "BRC": ["333", "BRISTOL C",  "#EF4444", "#FFFFFF"],
+    "BUR": ["379", "BURNLEY",    "#A82858", "#6CD4FF"],
+    "CAR": ["347", "CARDIFF",    "#1D70FF", "#FFFFFF"],
+    "CHA": ["372", "CHARLTON",   "#E11D48", "#FFFFFF"],
+    "DER": ["374", "DERBY",      "#F4F7FF", "#475569"],
+    "LCN": ["314", "LINCOLN",    "#EF4444", "#FFFFFF"],
+    "MID": ["369", "BORO",       "#EF4444", "#FFFFFF"],
+    "MIL": ["391", "MILLWALL",   "#2563EB", "#FFFFFF"],
+    "NOR": ["381", "NORWICH",    "#FFE600", "#00C853"],
+    "PNE": ["394", "PRESTON",    "#F4F7FF", "#2563EB"],
+    "POR": ["385", "PORTSMOUTH", "#1D70FF", "#FDB913"],
+    "QPR": ["334", "QPR",        "#1D70FF", "#FFFFFF"],
+    "SHU": ["398", "SHEFF UTD",  "#EF4444", "#FFFFFF"],
+    "SOU": ["376", "SOUTHAMPTON","#EF4444", "#FFFFFF"],
+    "STK": ["336", "STOKE",      "#EF4444", "#FFFFFF"],
+    "SWA": ["318", "SWANSEA",    "#F4F7FF", "#64748B"],
+    "WAT": ["395", "WATFORD",    "#FFE600", "#EF4444"],
+    "WBA": ["383", "WEST BROM",  "#2563EB", "#FFFFFF"],
+    "WHU": ["371", "WEST HAM",   "#A83254", "#6CD4FF"],
+    "WOL": ["380", "WOLVES",     "#FDB913", "#18181B"],
+    "WXM": ["352", "WREXHAM",    "#EF4444", "#00C853"],
 }
 
 ALL_CLUB_CODES = [
@@ -72,7 +74,7 @@ ALL_CLUB_CODES = [
 
 # ------------------------------------------------------------------ pixel art
 
-# 8x8 pixel football for headers and goalscorers.
+# 8x7 pixel football for headers.
 BALL_8 = """
 ..WWWW..
 .WBWWBW.
@@ -83,64 +85,7 @@ WWBWWBWW
 ..WWWW..
 """
 
-# 11x11 Wolves iconic geometric wolf head inside Old Gold hexagon (P=Gold, B=Black).
-CREST_WOLF_11 = """
-..PPPPPPP..
-.PBBBBBBBP.
-PPBPPPPPBP.
-PPBPPPPPBP.
-PBPBPPPBPP.
-PBPPPPPBPB.
-PPBPPBPPBP.
-.PPBPPPBPP.
-..PPBBBPP..
-...PPPPP...
-....PPP....
-"""
-
-# 11x11 generic football shields in four kit patterns (P=primary, S=secondary, O=outline).
-CREST_STRIPES_11 = """
-..OOOOOOO..
-.OPSPPSPSO.
-.OPSPPSPSO.
-.OPSPPSPSO.
-.OPSPPSPSO.
-.OPSPPSPSO.
-.OPSPPSPSO.
-..OPSPSPO..
-...OPPSO...
-....OPO....
-.....O.....
-"""
-
-CREST_HOOPS_11 = """
-..OOOOOOO..
-.OPPPPPPPO.
-.OSSSSSSSO.
-.OPPPPPPPO.
-.OSSSSSSSO.
-.OPPPPPPPO.
-.OSSSSSSSO.
-..OPPPPPO..
-...OSSSO...
-....OPO....
-.....O.....
-"""
-
-CREST_HALVES_11 = """
-..OOOOOOO..
-.OPPPSSSSO.
-.OPPPSSSSO.
-.OPPPSSSSO.
-.OPPPSSSSO.
-.OPPPSSSSO.
-.OPPPSSSSO.
-..OPPSSO...
-...OPSO....
-....OO.....
-.....O.....
-"""
-
+# 11x11 fallback football shield (only used if an unknown/cup opponent appears).
 CREST_SOLID_11 = """
 ..OOOOOOO..
 .OPPPPPPPO.
@@ -155,23 +100,7 @@ CREST_SOLID_11 = """
 .....O.....
 """
 
-# 12x12 hero Wolves iconic hexagonal geometric wolf crest (scale=2 -> 24x24).
-HERO_WOLF_12 = """
-...PPPPPP...
-..PBBBBBBP..
-.PBPBBBBPBP.
-PBBPPPPPPBBP
-PBPPBPPBPPBP
-PBPPBPPBPPBP
-PBPPPPPPPPBP
-PBBPPBBPPBBP
-.PBBPPPPBBP.
-..PBBBBBBP..
-...PPPPPP...
-............
-"""
-
-# 12x12 hero club shield for all other clubs (scale=2 -> 24x24 on spotlight).
+# 12x12 fallback hero shield (scale=2 -> 24x24).
 HERO_SHIELD_12 = """
 ..OOOOOOOO..
 .OPPPSSSSPO.
@@ -214,30 +143,23 @@ def club_info(abbr):
     a = str(abbr).upper()
     if a in CLUBS:
         return CLUBS[a]
-    return ["0", a[:10], EFL_SKY, "#FFFFFF", "solid"]
+    return ["0", a[:10], EFL_SKY, "#FFFFFF"]
 
 
 def draw_crest(c, abbr, x, y, hero = False):
-    info = club_info(abbr)
+    code = str(abbr).upper()
+    if code in CLUBS:
+        # Native-resolution pixel-perfect PNG crests (16x16 match, 26x26 hero).
+        fname = code + ("26.png" if hero else "16.png")
+        c.image(fname, x, y)
+        return
+    info = club_info(code)
     p = info[2]
     s = info[3]
-    pat = info[4]
     if hero:
-        if pat == "wolf":
-            c.sprite(HERO_WOLF_12, x, y, legend = {"P": p, "B": "#0A0A0E"}, scale = 2)
-        else:
-            c.sprite(HERO_SHIELD_12, x, y, legend = {"O": "#E2E8F0", "P": p, "S": s}, scale = 2)
-        return
-    if pat == "wolf":
-        c.sprite(CREST_WOLF_11, x, y, legend = {"P": p, "B": "#0A0A0E"})
-    elif pat == "stripes":
-        c.sprite(CREST_STRIPES_11, x, y, legend = {"O": "#CBD5E1", "P": p, "S": s})
-    elif pat == "hoops":
-        c.sprite(CREST_HOOPS_11, x, y, legend = {"O": "#CBD5E1", "P": p, "S": s})
-    elif pat == "halves":
-        c.sprite(CREST_HALVES_11, x, y, legend = {"O": "#CBD5E1", "P": p, "S": s})
+        c.sprite(HERO_SHIELD_12, x + 1, y + 1, legend = {"O": "#E2E8F0", "P": p, "S": s}, scale = 2)
     else:
-        c.sprite(CREST_SOLID_11, x, y, legend = {"O": "#CBD5E1", "P": p, "S": s})
+        c.sprite(CREST_SOLID_11, x + 2, y + 2, legend = {"O": "#CBD5E1", "P": p, "S": s})
 
 
 def draw_ball(c, x, y):
@@ -255,6 +177,25 @@ ASCII_MAP = {
     "Ñ": "N", "Ç": "C", "Ý": "Y", "Š": "S", "Ž": "Z",
     "Ć": "C", "Č": "C", "Ł": "L", "Đ": "D", "Ğ": "G", "Ş": "S",
 }
+
+HEX_VALS = {
+    "0": 0, "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7,
+    "8": 8, "9": 9, "A": 10, "B": 11, "C": 12, "D": 13, "E": 14, "F": 15,
+}
+
+
+def contrast_fg(hex_col):
+    # Pick crisp black or white pill text based on perceived luminance of fill.
+    h = str(hex_col).strip().upper()
+    if h.startswith("#"):
+        h = h[1:]
+    if len(h) != 6:
+        return "black"
+    r = HEX_VALS.get(h[0], 0) * 16 + HEX_VALS.get(h[1], 0)
+    g = HEX_VALS.get(h[2], 0) * 16 + HEX_VALS.get(h[3], 0)
+    b = HEX_VALS.get(h[4], 0) * 16 + HEX_VALS.get(h[5], 0)
+    luma = (2126 * r + 7152 * g + 722 * b) // 10000
+    return "black" if luma >= 140 else "white"
 
 
 def ascii_upper(text):
@@ -280,8 +221,9 @@ def rail(c, col):
     c.rect(X0, 0, X0 + 1, 31, fill = col)
 
 
-def chip(c, word, bg, x, y = 0, fg = "black"):
-    w = c.badge(str(word).upper(), x, y, color = fg, bg = bg, font = "4x5")
+def chip(c, word, bg, x, y = 0, fg = None):
+    text_col = fg if fg != None else contrast_fg(bg)
+    w = c.badge(ascii_upper(word), x, y, color = text_col, bg = bg, font = "4x5")
     return x + w + 2
 
 
@@ -289,7 +231,7 @@ def draw_fallback(c, rail_col, tag, head, sub, head_col = WARN_AMBER):
     c.clear()
     rail(c, rail_col)
     draw_ball(c, X0 + 5, 1)
-    chip(c, tag, rail_col, X0 + 15, 0, "black")
+    chip(c, tag, rail_col, X0 + 15, 0, contrast_fg(rail_col))
     c.text("EFL CHAMPIONSHIP", X1, 1, font = "4x5", color = DIM, align = "right")
     c.hline(X0 + 4, 8, SW - 4, STRUCT)
     cx = X0 + 4 + (SW - 4) // 2
@@ -310,6 +252,10 @@ def dig(obj, path, fallback = None):
         else:
             return fallback
     return fallback if cur == None else cur
+
+
+def as_list(val):
+    return val if type(val) == "list" else []
 
 
 def to_int(val, fallback = 0):
@@ -340,6 +286,20 @@ def to_int(val, fallback = 0):
     if not found:
         return fallback
     return -acc if neg else acc
+
+
+def parse_match_clock(s):
+    # Parses football clocks like "67'", "45'+2'", "90'+4'" -> [base_min, added_min].
+    # Non-numeric clocks ("", "HT", "FT") return [-1, 0].
+    t = str(s).strip().upper()
+    if t == "" or t in ["HT", "FT", "AET", "PEN"]:
+        return [-1, 0]
+    plus_idx = t.find("+")
+    if plus_idx >= 0:
+        base = to_int(t[:plus_idx], -1)
+        added = to_int(t[plus_idx + 1:], 0)
+        return [base, added]
+    return [to_int(t, -1), 0]
 
 
 def pad2(n):
@@ -470,11 +430,11 @@ def tz_offset_minutes(ctx):
         end = days_from_civil(y, 10, last_sunday(y, 10)) * 1440 + 60
         return base + 60 if (now_min >= start and now_min < end) else base
     if kind == "au":
-        end = days_from_civil(y, 4, nth_sunday(y, 4, 1)) * 1440 + 180 - base
+        end = days_from_civil(y, 4, nth_sunday(y, 4, 1)) * 1440 + 120 - base
         start = days_from_civil(y, 10, nth_sunday(y, 10, 1)) * 1440 + 120 - base
         return base + 60 if (now_min < end or now_min >= start) else base
     if kind == "nz":
-        end = days_from_civil(y, 4, nth_sunday(y, 4, 1)) * 1440 + 180 - base
+        end = days_from_civil(y, 4, nth_sunday(y, 4, 1)) * 1440 + 120 - base
         start = days_from_civil(y, 9, last_sunday(y, 9)) * 1440 + 120 - base
         return base + 60 if (now_min < end or now_min >= start) else base
     return base
@@ -496,6 +456,8 @@ def parse_iso_utc_minutes(s):
 
 
 def format_local_kickoff(utc_min, off_min):
+    if utc_min <= 0:
+        return ["TBD", "TBD", "TBD"]
     loc = utc_min + off_min
     days = loc // 1440
     rem = loc - days * 1440
@@ -522,6 +484,7 @@ def is_truthy(val):
 
 
 def parse_tracked_teams(ctx):
+    # Returns [effective_tracked, show_all, user_picked].
     show_all = is_truthy(ctx.inputs.get("showall", "false"))
     raw = ctx.inputs.get("teams", "WOL")
     picked = []
@@ -536,20 +499,26 @@ def parse_tracked_teams(ctx):
             code = part.strip()
             if code in CLUBS and code not in picked:
                 picked.append(code)
-    if show_all:
-        return [ALL_CLUB_CODES, True]
     if len(picked) == 0:
         picked = ["WOL"]
-    return [picked, False]
+    if show_all:
+        return [ALL_CLUB_CODES, True, picked]
+    return [picked, False, picked]
 
 
-def resolve_spotlight(ctx, tracked):
-    spot = str(ctx.inputs.get("spotlight", "WOL")).strip().upper()
+def resolve_spotlight(ctx, user_picked):
+    spot = str(ctx.inputs.get("spotlight", "AUTO")).strip().upper()
     if spot in CLUBS:
-        return spot
-    if len(tracked) > 0:
-        return tracked[0]
-    return "WOL"
+        return [spot, True]
+    if len(user_picked) > 0:
+        return [user_picked[0], False]
+    return ["WOL", False]
+
+
+def effective_tracked(tracked, spot, explicit_spot):
+    if explicit_spot and spot not in tracked:
+        return [spot] + tracked
+    return tracked
 
 
 def goal_alert_mode(ctx):
@@ -565,7 +534,7 @@ def parse_event(ev):
     comp = dig(ev, ["competitions", 0], {})
     if type(comp) != "dict":
         return None
-    comps = dig(comp, ["competitors"], [])
+    comps = as_list(dig(comp, ["competitors"], []))
     if len(comps) < 2:
         return None
     home = None
@@ -582,9 +551,8 @@ def parse_event(ev):
     st = dig(comp, ["status", "type"], {})
     state = str(dig(st, ["state"], "pre")).lower()
     short_det = str(dig(st, ["shortDetail"], "")).upper()
-    completed = dig(st, ["completed"], False) == True
     clock_disp = str(dig(comp, ["status", "displayClock"], "")).upper()
-    clock_min = to_int(clock_disp, 0)
+    clk_parsed = parse_match_clock(clock_disp)
 
     h_abbr = str(dig(home, ["team", "abbreviation"], "HOM")).upper()
     a_abbr = str(dig(away, ["team", "abbreviation"], "AWY")).upper()
@@ -597,22 +565,20 @@ def parse_event(ev):
     goals = []
     h_reds = 0
     a_reds = 0
-    for dt in dig(comp, ["details"], []):
+    for dt in as_list(dig(comp, ["details"], [])):
         tid = str(dig(dt, ["team", "id"], ""))
-        is_red = dig(dt, ["redCard"], False) == True
-        if is_red:
+        if dig(dt, ["redCard"], False) == True:
             if tid == h_id:
                 h_reds = h_reds + 1
             elif tid == a_id:
                 a_reds = a_reds + 1
         if dig(dt, ["scoringPlay"], False) == True and dig(dt, ["shootout"], False) != True:
             clk = str(dig(dt, ["clock", "displayValue"], "")).upper()
-            g_min = to_int(clk, 0)
+            g_parsed = parse_match_clock(clk)
             ath = dig(dt, ["athletesInvolved", 0], {})
-            nm = str(dig(ath, ["shortName"], "") or dig(ath, ["displayName"], "GOAL")).upper()
-            # Keep surname cleanly when formatted like "J. STRAND LARSEN" or "R. HATATE".
-            parts = nm.split(" ")
-            short_nm = parts[len(parts) - 1] if len(parts) > 1 else nm
+            nm = str(dig(ath, ["shortName"], "") or dig(ath, ["displayName"], "GOAL")).strip().upper()
+            parts = [p for p in nm.split(" ") if p != ""]
+            short_nm = parts[len(parts) - 1] if len(parts) > 0 else "GOAL"
             tag = ""
             if dig(dt, ["penaltyKick"], False) == True:
                 tag = "(P)"
@@ -624,9 +590,9 @@ def parse_event(ev):
                 "team": team_abbr,
                 "side": side,
                 "name": short_nm,
-                "full": nm,
                 "clock": clk,
-                "minute": g_min,
+                "minute": g_parsed[0],
+                "added": g_parsed[1],
                 "tag": tag,
             })
 
@@ -634,14 +600,12 @@ def parse_event(ev):
         "id": str(dig(ev, ["id"], "")),
         "utc": parse_iso_utc_minutes(dig(ev, ["date"], "")),
         "state": state,
-        "completed": completed,
         "detail": short_det,
         "clock": clock_disp,
-        "clock_min": clock_min,
+        "clock_min": clk_parsed[0],
+        "clock_added": clk_parsed[1],
         "home": h_abbr,
         "away": a_abbr,
-        "h_id": h_id,
-        "a_id": a_id,
         "h_score": h_score,
         "a_score": a_score,
         "goals": goals,
@@ -650,35 +614,58 @@ def parse_event(ev):
     }
 
 
+def add_month(y, m, delta):
+    nm = m + delta
+    if nm < 1:
+        return [y - 1, 12]
+    if nm > 12:
+        return [y + 1, 1]
+    return [y, nm]
+
+
 def fetch_matches(ctx):
     # Call 1: Live / active matchday scoreboard (small payload, tight 60s cache).
     r_now = http.get(SCOREBOARD_URL, ttl_seconds = 60)
     ok_now = r_now["status_code"] == 200 and r_now["json"] != None
 
-    # Call 2: Current month's Championship slate (past results w/ scorers + upcoming).
-    ym = str(ctx.now.year) + pad2(ctx.now.month)
-    r_mon = http.get(SCOREBOARD_URL, params = {"dates": ym, "limit": "200"}, ttl_seconds = 300)
-    ok_mon = r_mon["status_code"] == 200 and r_mon["json"] != None
-
-    if not ok_now and not ok_mon:
-        return [None, False]
+    # Call 2 (+ optional boundary month): Current month slate + adjacent month
+    # near month start/end so Jan 1 / Dec 31 transitions never drop results or
+    # upcoming fixtures (ESPN eng.2 accepts YYYYMM, not YYYYMMDD-YYYYMMDD).
+    month_specs = [[ctx.now.year, ctx.now.month, 300]]
+    if ctx.now.day <= 7:
+        pm = add_month(ctx.now.year, ctx.now.month, -1)
+        month_specs.append([pm[0], pm[1], 3600])
+    elif ctx.now.day >= 24:
+        nm = add_month(ctx.now.year, ctx.now.month, 1)
+        month_specs.append([nm[0], nm[1], 1800])
 
     by_id = {}
     order = []
-    # Load monthly first, then overlay live matchday so live scores/clocks win.
-    if ok_mon:
-        for ev in dig(r_mon["json"], ["events"], []):
-            m = parse_event(ev)
-            if m != None and m["id"] != "":
-                by_id[m["id"]] = m
-                order.append(m["id"])
+    any_ok = ok_now
+
+    for spec in month_specs:
+        ym = str(spec[0]) + pad2(spec[1])
+        r_mon = http.get(SCOREBOARD_URL, params = {"dates": ym, "limit": "200"}, ttl_seconds = spec[2])
+        if r_mon["status_code"] == 200 and r_mon["json"] != None:
+            any_ok = True
+            for ev in as_list(dig(r_mon["json"], ["events"], [])):
+                m = parse_event(ev)
+                if m != None and m["id"] != "":
+                    if m["id"] not in by_id:
+                        order.append(m["id"])
+                    by_id[m["id"]] = m
+
+    # Overlay live matchday last so real-time scores/clocks always win.
     if ok_now:
-        for ev in dig(r_now["json"], ["events"], []):
+        for ev in as_list(dig(r_now["json"], ["events"], [])):
             m = parse_event(ev)
             if m != None and m["id"] != "":
                 if m["id"] not in by_id:
                     order.append(m["id"])
                 by_id[m["id"]] = m
+
+    if not any_ok:
+        return [None, False]
 
     out = [by_id[eid] for eid in order]
     out = sorted(out, key = lambda m: m["utc"])
@@ -689,16 +676,15 @@ def fetch_standings():
     r = http.get(STANDINGS_URL, ttl_seconds = 900)
     if r["status_code"] != 200 or r["json"] == None:
         return [None, False]
-    entries = dig(r["json"], ["children", 0, "standings", "entries"], [])
+    entries = as_list(dig(r["json"], ["children", 0, "standings", "entries"], []))
     rows = []
     for e in entries:
         abbr = str(dig(e, ["team", "abbreviation"], "")).upper()
         stats = {}
-        for s in dig(e, ["stats"], []):
+        for s in as_list(dig(e, ["stats"], [])):
             nm = str(dig(s, ["name"], ""))
             stats[nm] = dig(s, ["displayValue"], dig(s, ["value"], "0"))
         rank = to_int(stats.get("rank", len(rows) + 1), len(rows) + 1)
-        gp = to_int(stats.get("gamesPlayed", 0), 0)
         wins = to_int(stats.get("wins", 0), 0)
         draws = to_int(stats.get("ties", 0), 0)
         losses = to_int(stats.get("losses", 0), 0)
@@ -707,7 +693,6 @@ def fetch_standings():
         rows.append({
             "rank": rank,
             "abbr": abbr,
-            "gp": gp,
             "w": wins,
             "d": draws,
             "l": losses,
@@ -722,33 +707,62 @@ def match_involves(m, team_list):
     return (m["home"] in team_list) or (m["away"] in team_list)
 
 
+def goal_sort_key(g, tracked):
+    # Order by (base_min, added_min, tracked_priority).
+    bm = g["minute"] if g["minute"] >= 0 else 0
+    am = g["added"] if g["added"] >= 0 else 0
+    pri = 1 if g["team"] in tracked else 0
+    return bm * 1000 + am * 10 + pri
+
+
 def latest_goal_event(m, tracked):
-    # Returns the most recent goal in match m (preferring a tracked team's goal
-    # if two happened in the same minute).
     gs = m["goals"]
     if len(gs) == 0:
         return None
-    return gs[len(gs) - 1]
+    best = gs[0]
+    best_k = goal_sort_key(best, tracked)
+    for g in gs[1:]:
+        k = goal_sort_key(g, tracked)
+        if k >= best_k:
+            best = g
+            best_k = k
+    return best
 
 
 def is_fresh_live_goal(m, tracked):
     if m["state"] != "in":
         return False
-    g = latest_goal_event(m, tracked)
-    if g == None:
+    # Never pin a GOAL! celebration during Halftime or after Full Time.
+    if m["detail"] in ["HT", "FT", "AET", "PEN"]:
         return False
-    # Trigger celebration if goal occurred within the last 6 match minutes.
-    diff = m["clock_min"] - g["minute"]
-    if diff >= -2 and diff <= 6:
-        return True
-    return False
+    if m["clock_min"] < 0:
+        return False
+    g = latest_goal_event(m, tracked)
+    if g == None or g["minute"] < 0:
+        return False
+
+    cm = m["clock_min"]
+    ca = m["clock_added"]
+    gm = g["minute"]
+    ga = g["added"]
+
+    # Compute elapsed match minutes accurately across 45'+N and 90'+N stoppage time.
+    if cm == 45 and gm == 45:
+        diff = ca - ga
+    elif cm >= 46 and gm == 45:
+        # Second half just started: ignore first-half stoppage-time goals once > 48'.
+        diff = (cm - 45) + 2
+    else:
+        diff = (cm + ca) - (gm + ga)
+
+    return diff >= -1 and diff <= 6
 
 
 def pick_hero_match(matches, tracked, spot):
     # Priority:
     # 1. Live match with a fresh goal (spotlight first, then any tracked)
     # 2. Live match (spotlight first, then any tracked)
-    # 3. Upcoming match within 72h for spotlight, else next upcoming for tracked
+    # 3. Upcoming match (spotlight first, then any tracked)
     # 4. Most recent completed match (spotlight first, then any tracked)
     filtered = [m for m in matches if match_involves(m, tracked)]
     if len(filtered) == 0:
@@ -769,7 +783,6 @@ def pick_hero_match(matches, tracked, spot):
     if len(live_any) > 0:
         return live_any[0]
 
-    # Prefer spotlight's next fixture if upcoming, else spotlight's latest result.
     pre_spot = [m for m in filtered if m["state"] == "pre" and (m["home"] == spot or m["away"] == spot)]
     pre_any = [m for m in filtered if m["state"] == "pre"]
     post_spot = [m for m in filtered if m["state"] == "post" and (m["home"] == spot or m["away"] == spot)]
@@ -793,10 +806,9 @@ def draw_goal_banner(c, ctx, m, goal):
     scorer_abbr = goal["team"]
     info = club_info(scorer_abbr)
     accent = info[2]
-    alt = info[3]
+    fg_on_accent = contrast_fg(accent)
 
-    # Subtle pulsing/sparkle coordinates derived from ctx.now.unix so consecutive
-    # refreshes shimmer like a live stadium LED ribbon!
+    # Subtle sparkle phase derived from ctx.now.unix so consecutive refreshes shimmer.
     phase = (ctx.now.unix // 60) % 2
     c.clear()
 
@@ -806,9 +818,9 @@ def draw_goal_banner(c, ctx, m, goal):
     c.rect(X0, 0, X0 + 1, 31, fill = accent)
     c.rect(X1 - 1, 0, X1, 31, fill = accent)
 
-    # Pixel starburst confetti sparkles near corners (clear of all text).
+    # Pixel starburst confetti sparkles positioned cleanly clear of crest & text.
     sparks = [
-        (X0 + 4, 4), (X0 + 30, 4),
+        (X0 + 24, 5), (X0 + 31, 4),
         (X1 - 6, 4), (X1 - 6, 26),
     ]
     for i in range(len(sparks)):
@@ -817,65 +829,99 @@ def draw_goal_banner(c, ctx, m, goal):
         c.pixel(pt[0], pt[1], col)
         c.pixel(pt[0] + 1, pt[1], col)
 
-    # Left hero zone: scoring club crest + pixel goal net (2px gap from abbr).
-    draw_crest(c, scorer_abbr, X0 + 5, 5, hero = False)
-    c.text(scorer_abbr, X0 + 5, 20, font = "4x5", color = accent)
-    c.sprite(GOAL_NET, X0 + 21, 18, legend = {"W": "#FFFFFF", "G": "#475569", "B": accent})
+    # Left hero zone: native 16x16 scoring club crest + abbr + pixel goal net.
+    draw_crest(c, scorer_abbr, X0 + 4, 4, hero = False)
+    c.text(clip(c, scorer_abbr, "4x5", 16), X0 + 5, 22, font = "4x5", color = accent)
+    c.sprite(GOAL_NET, X0 + 22, 18, legend = {"W": "#FFFFFF", "G": "#475569", "B": accent})
 
-    # Center celebration zone: GOAL! pill + giant scoreline.
-    c.badge("GOAL!", X0 + 38, 3, color = "black", bg = accent, font = "5x7")
+    # Center celebration zone (x = X0+38 .. X0+110): GOAL! pill + dynamic scoreline.
+    c.badge("GOAL!", X0 + 38, 3, color = fg_on_accent, bg = accent, font = "5x7")
     if m["state"] == "in":
         c.status_dot(X0 + 76, 7, "down")
         clk_s = m["clock"] if m["clock"] != "" else "LIVE"
-        c.text(clip(c, clk_s, "4x5", 22), X0 + 81, 5, font = "4x5", color = LIVE_RED)
+        c.text(clip(c, clk_s, "4x5", 26), X0 + 81, 5, font = "4x5", color = LIVE_RED)
     else:
         c.text("ALERT", X0 + 76, 5, font = "4x5", color = GOLD)
 
-    # Scoreline: HOME 2 - 1 AWAY with scoring club's number glowing in accent.
+    # Measure scoreline tokens dynamically so double-digit scores never collide.
     h_col = accent if goal["side"] == "home" else SOFT
     a_col = accent if goal["side"] == "away" else SOFT
-    c.text(m["home"], X0 + 38, 17, font = "5x7", color = h_col)
-    c.text(str(m["h_score"]), X0 + 58, 15, font = "7x12", color = h_col)
-    c.text("-", X0 + 69, 16, font = "6x8", color = DIM)
-    c.text(str(m["a_score"]), X0 + 77, 15, font = "7x12", color = a_col)
-    c.text(m["away"], X0 + 88, 17, font = "5x7", color = a_col)
+    h_ab = clip(c, m["home"], "5x7", 18)
+    a_ab = clip(c, m["away"], "5x7", 18)
+    hs_s = str(m["h_score"])
+    as_s = str(m["a_score"])
+    sc_font = "7x12"
+    ab_font = "5x7"
+    gap = 3
+    w_ha = c.text_width(h_ab, ab_font)
+    w_hs = c.text_width(hs_s, sc_font)
+    w_dash = c.text_width("-", "6x8")
+    w_as = c.text_width(as_s, sc_font)
+    w_aa = c.text_width(a_ab, ab_font)
+    total_w = w_ha + gap + w_hs + 2 + w_dash + 2 + w_as + gap + w_aa
 
-    # Divider + right scorer callout zone.
+    slot_x0 = X0 + 37
+    slot_w = 73  # X0+37 .. X0+109 (divider is at X0+112)
+    if total_w > slot_w:
+        sc_font = "6x8"
+        ab_font = "4x5"
+        gap = 2
+        w_ha = c.text_width(h_ab, ab_font)
+        w_hs = c.text_width(hs_s, sc_font)
+        w_as = c.text_width(as_s, sc_font)
+        w_aa = c.text_width(a_ab, ab_font)
+        total_w = w_ha + gap + w_hs + 2 + w_dash + 2 + w_as + gap + w_aa
+
+    sx = slot_x0 + max(0, (slot_w - total_w) // 2)
+    ab_y = 17 if ab_font == "5x7" else 18
+    sc_y = 15 if sc_font == "7x12" else 17
+
+    c.text(h_ab, sx, ab_y, font = ab_font, color = h_col)
+    sx = sx + w_ha + gap
+    c.text(hs_s, sx, sc_y, font = sc_font, color = h_col)
+    sx = sx + w_hs + 2
+    c.text("-", sx, 16, font = "6x8", color = DIM)
+    sx = sx + w_dash + 2
+    c.text(as_s, sx, sc_y, font = sc_font, color = a_col)
+    sx = sx + w_as + gap
+    c.text(a_ab, sx, ab_y, font = ab_font, color = a_col)
+
+    # Divider + right scorer callout zone (ends at X0+170 = 178, 3px inside border).
     c.vline(X0 + 112, 4, 24, STRUCT)
     c.text("SCORER", X0 + 116, 4, font = "4x5", color = DIM)
     scorer_line = goal["name"] + goal["tag"]
-    c.text(clip(c, scorer_line, "5x7", 58), X0 + 116, 11, font = "5x7", color = INK)
+    c.text(clip(c, scorer_line, "5x7", 55), X0 + 116, 11, font = "5x7", color = INK)
     min_line = goal["clock"] if goal["clock"] != "" else "GOAL"
-    c.text(clip(c, min_line + " " + club_info(scorer_abbr)[1], "4x5", 58), X0 + 116, 21, font = "4x5", color = accent)
+    c.text(clip(c, min_line + " " + club_info(scorer_abbr)[1], "4x5", 55), X0 + 116, 21, font = "4x5", color = accent)
 
 
 # --------------------------------------------------------- match detail card
 
-def draw_match_detail(c, ctx, m, badge_text, badge_col, off_min):
+def draw_match_detail(c, m, badge_text, badge_col, off_min):
     c.clear()
     rail(c, badge_col)
 
-    # Header band (y 0..7): football icon + state chip + EFL CHAMPIONSHIP tag.
+    # Header band (y 0..7): football icon + state chip + CHAMPIONSHIP tag.
     draw_ball(c, X0 + 4, 0)
-    nx = chip(c, badge_text, badge_col, X0 + 14, 0, "black")
+    nx = chip(c, badge_text, badge_col, X0 + 14, 0, contrast_fg(badge_col))
     if m["state"] == "in" and m["clock"] != "":
-        c.text(clip(c, m["clock"], "4x5", 26), nx + 1, 1, font = "4x5", color = LIVE_RED)
+        c.text(clip(c, m["clock"], "4x5", 28), nx + 1, 1, font = "4x5", color = LIVE_RED)
     c.text("CHAMPIONSHIP", X1, 1, font = "4x5", color = EFL_SKY, align = "right")
     c.hline(X0 + 4, 8, SW - 4, STRUCT)
 
-    # Left hero zone (x 12..108): home shield + score + away shield.
+    # Left hero zone (x 12..108): home 16x16 crest + score + away 16x16 crest.
     h_info = club_info(m["home"])
     a_info = club_info(m["away"])
 
-    draw_crest(c, m["home"], X0 + 5, 11)
-    c.text(m["home"], X0 + 5, 24, font = "4x5", color = h_info[2])
+    draw_crest(c, m["home"], X0 + 4, 10)
+    c.text(clip(c, m["home"], "4x5", 18), X0 + 5, 27, font = "4x5", color = h_info[2])
     if m["h_reds"] > 0:
-        c.sprite(RED_CARD_4X6, X0 + 18, 23, legend = {"R": LIVE_RED})
+        c.sprite(RED_CARD_4X6, X0 + 22, 11, legend = {"R": LIVE_RED})
 
-    draw_crest(c, m["away"], X0 + 83, 11)
-    c.text(m["away"], X0 + 82, 24, font = "4x5", color = a_info[2])
+    draw_crest(c, m["away"], X0 + 80, 10)
+    c.text(clip(c, m["away"], "4x5", 18), X0 + 81, 27, font = "4x5", color = a_info[2])
     if m["a_reds"] > 0:
-        c.sprite(RED_CARD_4X6, X0 + 76, 23, legend = {"R": LIVE_RED})
+        c.sprite(RED_CARD_4X6, X0 + 74, 11, legend = {"R": LIVE_RED})
 
     center_x = X0 + 50
     if m["state"] == "pre":
@@ -900,7 +946,6 @@ def draw_match_detail(c, ctx, m, badge_text, badge_col, off_min):
         c.text(clip(c, ko[0], "4x5", rw), rz, 17, font = "4x5", color = INK)
         c.text(clip(c, ko[1], "5x7", rw), rz, 24, font = "5x7", color = PROMO_GREEN)
     else:
-        # Show up to 3 most recent goalscorers + minutes!
         gs = m["goals"]
         if len(gs) == 0:
             lbl = "NO GOALS YET" if m["state"] == "in" else "CLEAN SHEET"
@@ -921,8 +966,9 @@ def draw_match_detail(c, ctx, m, badge_text, badge_col, off_min):
 
 def live(c, ctx):
     tracked_info = parse_tracked_teams(ctx)
-    tracked = tracked_info[0]
-    spot = resolve_spotlight(ctx, tracked)
+    spot_info = resolve_spotlight(ctx, tracked_info[2])
+    spot = spot_info[0]
+    tracked = effective_tracked(tracked_info[0], spot, spot_info[1])
     gmode = goal_alert_mode(ctx)
     off_min = tz_offset_minutes(ctx)
 
@@ -937,40 +983,53 @@ def live(c, ctx):
         draw_fallback(c, PROMO_GREEN, "EFL", "ALL CAUGHT UP", "NO SCHEDULED FIXTURES", PROMO_GREEN)
         return
 
-    # Check if we should render the GOAL! celebration banner!
     if gmode == "live" and is_fresh_live_goal(hero, tracked):
         g = latest_goal_event(hero, tracked)
         if g != None:
             draw_goal_banner(c, ctx, hero, g)
             return
     elif gmode == "always":
-        # Preview mode: showcase GOAL! celebration on the latest scoring match for tracked clubs.
+        # Prefer a live scoring match over past matches so live escalations never
+        # show an old fixture's goal while a match is currently underway.
+        live_scoring = [m for m in matches if m["state"] == "in" and match_involves(m, tracked) and len(m["goals"]) > 0]
+        if len(live_scoring) > 0:
+            sm = live_scoring[0]
+            for m in live_scoring:
+                if m["home"] == spot or m["away"] == spot:
+                    sm = m
+                    break
+            g = latest_goal_event(sm, [spot] if (sm["home"] == spot or sm["away"] == spot) else tracked)
+            if g != None:
+                draw_goal_banner(c, ctx, sm, g)
+                return
+        # Outside live play, preview on the most recent scoring match for tracked clubs.
         scoring_ms = [m for m in matches if match_involves(m, tracked) and len(m["goals"]) > 0]
         if len(scoring_ms) > 0:
             sm = scoring_ms[len(scoring_ms) - 1]
-            # Prefer a goal scored by the spotlight or a tracked club.
-            pick_g = sm["goals"][len(sm["goals"]) - 1]
+            pick_g = latest_goal_event(sm, tracked)
             for g in sm["goals"]:
                 if g["team"] == spot:
                     pick_g = g
-            draw_goal_banner(c, ctx, sm, pick_g)
-            return
+            if pick_g != None:
+                draw_goal_banner(c, ctx, sm, pick_g)
+                return
 
     if hero["state"] == "in":
-        draw_match_detail(c, ctx, hero, "LIVE", LIVE_RED, off_min)
+        draw_match_detail(c, hero, "LIVE", LIVE_RED, off_min)
     elif hero["state"] == "pre":
-        draw_match_detail(c, ctx, hero, "NEXT", PROMO_GREEN, off_min)
+        draw_match_detail(c, hero, "NEXT", PROMO_GREEN, off_min)
     else:
-        draw_match_detail(c, ctx, hero, "FINAL", EFL_SKY, off_min)
+        draw_match_detail(c, hero, "FINAL", EFL_SKY, off_min)
 
 
 # ----------------------------------------------------------- page 2: scores
 
 def scores(c, ctx):
     tracked_info = parse_tracked_teams(ctx)
-    tracked = tracked_info[0]
     show_all = tracked_info[1]
-    spot = resolve_spotlight(ctx, tracked)
+    spot_info = resolve_spotlight(ctx, tracked_info[2])
+    spot = spot_info[0]
+    tracked = effective_tracked(tracked_info[0], spot, spot_info[1])
     off_min = tz_offset_minutes(ctx)
 
     res = fetch_matches(ctx)
@@ -984,15 +1043,13 @@ def scores(c, ctx):
         draw_fallback(c, PROMO_GREEN, "SCORES", "NO MATCHES FOUND", "ALL CAUGHT UP", PROMO_GREEN)
         return
 
-    # Order matches: LIVE first, then nearest upcoming/recent around today (spotlight pinned first).
     now_min = ctx.now.unix // 60
     live_ms = [m for m in filtered if m["state"] == "in"]
-    # Matches within +/- 4 days of now form the active matchday slate.
     near_ms = [m for m in filtered if m["state"] != "in" and abs(m["utc"] - now_min) <= 5760]
     if len(near_ms) == 0:
-        near_ms = filtered
+        # Outside active matchday window (e.g. international break), show nearest fixtures first.
+        near_ms = sorted(filtered, key = lambda m: abs(m["utc"] - now_min))
 
-    # Pin spotlight club's match first inside its group.
     ordered = []
     for grp in [live_ms, near_ms]:
         for m in grp:
@@ -1002,7 +1059,7 @@ def scores(c, ctx):
             if m not in ordered:
                 ordered.append(m)
 
-    # Rotate 4-match pages across refreshes so even all 24 teams (12 matches) get full coverage!
+    # Rotate 4-match pages across refreshes so even all 24 teams get full coverage.
     per_page = 4
     total = len(ordered)
     num_slices = (total + per_page - 1) // per_page
@@ -1017,7 +1074,7 @@ def scores(c, ctx):
     rail(c, rail_col)
     draw_ball(c, X0 + 4, 0)
     tag = "LIVE" if has_live else "EFL"
-    nx = chip(c, tag, rail_col, X0 + 14, 0, "black")
+    nx = chip(c, tag, rail_col, X0 + 14, 0, contrast_fg(rail_col))
     scope = "ALL 24" if show_all else (str(len(tracked)) + " CLUBS" if len(tracked) > 1 else tracked[0])
     c.text(clip(c, scope, "4x5", 46), nx + 1, 1, font = "4x5", color = SOFT)
 
@@ -1032,7 +1089,6 @@ def scores(c, ctx):
     col_x = [X0 + 4, X0 + 91]
     col_w = 84
     row_y = [11, 22]
-
     c.vline(X0 + 89, 10, 21, STRUCT)
 
     for i in range(len(shown)):
@@ -1043,7 +1099,6 @@ def scores(c, ctx):
         a_col = club_info(m["away"])[2]
         is_spot = (m["home"] == spot or m["away"] == spot)
 
-        # Club kit bar on left of tile.
         c.rect(cx, cy, cx + 1, cy + 3, fill = h_col)
         c.rect(cx, cy + 4, cx + 1, cy + 7, fill = a_col)
 
@@ -1053,20 +1108,22 @@ def scores(c, ctx):
             c.text(clip(c, pair, "4x5", 44), cx + 4, cy + 1, font = "4x5", color = GOLD if is_spot else INK)
             c.text(clip(c, ko[1], "4x5", 34), cx + col_w, cy + 1, font = "4x5", color = PROMO_GREEN, align = "right")
         else:
+            # Left maxw=54 (cx+4..cx+57), right maxw=25 (cx+59..cx+83) -> >=1px guaranteed buffer.
             score_line = m["home"] + " " + str(m["h_score"]) + "-" + str(m["a_score"]) + " " + m["away"]
-            c.text(clip(c, score_line, "4x5", 58), cx + 4, cy + 1, font = "4x5", color = GOLD if is_spot else INK)
+            c.text(clip(c, score_line, "4x5", 54), cx + 4, cy + 1, font = "4x5", color = GOLD if is_spot else INK)
             st_lbl = m["clock"] if m["state"] == "in" else "FT"
             if st_lbl == "":
                 st_lbl = "LIVE"
-            c.text(clip(c, st_lbl, "4x5", 22), cx + col_w, cy + 1, font = "4x5", color = LIVE_RED if m["state"] == "in" else DIM, align = "right")
+            c.text(clip(c, st_lbl, "4x5", 25), cx + col_w, cy + 1, font = "4x5", color = LIVE_RED if m["state"] == "in" else DIM, align = "right")
 
 
 # ---------------------------------------------------------- page 3: results
 
 def results(c, ctx):
     tracked_info = parse_tracked_teams(ctx)
-    tracked = tracked_info[0]
-    spot = resolve_spotlight(ctx, tracked)
+    spot_info = resolve_spotlight(ctx, tracked_info[2])
+    spot = spot_info[0]
+    tracked = effective_tracked(tracked_info[0], spot, spot_info[1])
     off_min = tz_offset_minutes(ctx)
 
     res = fetch_matches(ctx)
@@ -1091,7 +1148,6 @@ def results(c, ctx):
         draw_fallback(c, EFL_SKY, "RESULT", "NO RECENT RESULTS", "CHECK BACK AFTER MATCHDAY", EFL_SKY)
         return
 
-    # Color the badge W/D/L from spotlight's perspective when spotlight played.
     badge_txt = "FINAL"
     badge_col = EFL_SKY
     if pick["home"] == spot or pick["away"] == spot:
@@ -1107,7 +1163,7 @@ def results(c, ctx):
             badge_txt = "DRAW"
             badge_col = WARN_AMBER
 
-    draw_match_detail(c, ctx, pick, badge_txt, badge_col, off_min)
+    draw_match_detail(c, pick, badge_txt, badge_col, off_min)
 
 
 # ------------------------------------------------------------ page 4: table
@@ -1124,9 +1180,10 @@ def zone_color(rank):
 
 def table(c, ctx):
     tracked_info = parse_tracked_teams(ctx)
-    tracked = tracked_info[0]
     show_all = tracked_info[1]
-    spot = resolve_spotlight(ctx, tracked)
+    spot_info = resolve_spotlight(ctx, tracked_info[2])
+    spot = spot_info[0]
+    tracked = effective_tracked(tracked_info[0], spot, spot_info[1])
 
     res = fetch_standings()
     if not res[1]:
@@ -1138,28 +1195,37 @@ def table(c, ctx):
         draw_fallback(c, EFL_SKY, "TABLE", "NO STANDINGS YET", "SEASON NOT STARTED", EFL_SKY)
         return
 
-    # Choose 6 rows to display cleanly in two 3-row columns.
+    # Show 6 rows per screen in two 3-row columns.
     picked = []
+    slice_tag = ""
     if show_all:
-        # Rotate through top 12 or show top 6 promotion/playoff race.
-        picked = rows[:6]
+        # Rotate through all 24 clubs in 4 slices (1-6, 7-12, 13-18, 19-24).
+        per_slice = 6
+        num_slices = (len(rows) + per_slice - 1) // per_slice
+        s_idx = (ctx.now.unix // 300) % num_slices if num_slices > 1 else 0
+        picked = rows[s_idx * per_slice:s_idx * per_slice + per_slice]
+        if num_slices > 1:
+            slice_tag = str(s_idx + 1) + "/" + str(num_slices)
     else:
-        # Always include Top 2 (automatic promotion spots) + tracked clubs (spotlight first).
-        spot_row = [r for r in rows if r["abbr"] == spot]
-        for r in spot_row:
-            picked.append(r)
+        for r in rows:
+            if r["abbr"] == spot and len(picked) < 6:
+                picked.append(r)
+                break
         for r in rows:
             if r["abbr"] in tracked and r not in picked and len(picked) < 6:
                 picked.append(r)
         for r in rows:
             if r not in picked and len(picked) < 6:
                 picked.append(r)
-        picked = sorted(picked, key = lambda r: r["rank"])
+        picked = sorted(picked[:6], key = lambda r: r["rank"])
+
+    picked = picked[:6]
 
     c.clear()
     rail(c, PROMO_GREEN)
     nx = chip(c, "TABLE", PROMO_GREEN, X0 + 4, 0, "black")
-    c.text("EFL CHAMPIONSHIP", nx + 1, 1, font = "4x5", color = EFL_SKY)
+    title_s = "CHAMPIONSHIP " + slice_tag if slice_tag != "" else "EFL CHAMPIONSHIP"
+    c.text(clip(c, title_s, "4x5", 104), nx + 1, 1, font = "4x5", color = EFL_SKY)
     c.text("PTS", X1, 1, font = "4x5", color = DIM, align = "right")
     c.hline(X0 + 4, 8, SW - 4, STRUCT)
 
@@ -1179,20 +1245,19 @@ def table(c, ctx):
         if r["abbr"] == spot:
             c.rect(cx, cy, cx + col_w, cy + 6, fill = "#1A1E2A")
 
-        # Rank in zone color (green=1-2 promo, gold=3-6 playoff, red=22-24 relegation).
         rk_s = fmt.pad(r["rank"], 2) if r["rank"] < 10 else str(r["rank"])
         c.text(rk_s, cx + 1, cy + 1, font = "4x5", color = zcol)
 
-        # Club kit dot + abbreviation.
         ccol = club_info(r["abbr"])[2]
         c.rect(cx + 12, cy + 2, cx + 14, cy + 4, fill = ccol)
-        c.text(r["abbr"], cx + 17, cy + 1, font = "4x5", color = GOLD if is_tracked else INK)
+        c.text(clip(c, r["abbr"], "4x5", 18), cx + 17, cy + 1, font = "4x5", color = GOLD if is_tracked else INK)
 
-        # Goal difference + points right-aligned.
         gd_s = ("+" + str(r["gd"])) if r["gd"] > 0 else str(r["gd"])
-        c.text(gd_s, cx + 62, cy + 1, font = "4x5", color = DIM, align = "right")
-        c.text(str(r["pts"]), cx + col_w - 1, cy + 1, font = "4x5", color = INK if is_tracked else SOFT, align = "right")
+        c.text(clip(c, gd_s, "4x5", 24), cx + 62, cy + 1, font = "4x5", color = DIM, align = "right")
+        c.text(clip(c, str(r["pts"]), "4x5", 18), cx + col_w - 1, cy + 1, font = "4x5", color = INK if is_tracked else SOFT, align = "right")
 
+
+# ------------------------------------------------------------- page 5: club
 
 def fetch_club_form(espn_id, abbr):
     if espn_id == "" or espn_id == "0":
@@ -1201,14 +1266,14 @@ def fetch_club_form(espn_id, abbr):
     r = http.get(url, ttl_seconds = 900)
     if r["status_code"] != 200 or r["json"] == None:
         return []
-    evs = dig(r["json"], ["events"], [])
+    evs = as_list(dig(r["json"], ["events"], []))
     done = []
     for ev in evs:
         comp = dig(ev, ["competitions", 0], {})
         st = str(dig(comp, ["status", "type", "state"], "")).lower()
         if st != "post":
             continue
-        comps = dig(comp, ["competitors"], [])
+        comps = as_list(dig(comp, ["competitors"], []))
         if len(comps) < 2:
             continue
         my_sc = -1
@@ -1231,12 +1296,10 @@ def fetch_club_form(espn_id, abbr):
     return form
 
 
-# ------------------------------------------------------------- page 5: club
-
 def club(c, ctx):
     tracked_info = parse_tracked_teams(ctx)
-    tracked = tracked_info[0]
-    spot = resolve_spotlight(ctx, tracked)
+    spot_info = resolve_spotlight(ctx, tracked_info[2])
+    spot = spot_info[0]
     info = club_info(spot)
     off_min = tz_offset_minutes(ctx)
 
@@ -1254,13 +1317,14 @@ def club(c, ctx):
                 row = r
                 break
 
-    # Pull full 5-match form from season schedule (falls back to current month).
+    # Pull full 5-match form from season schedule (falls back to matchday feed).
     form = fetch_club_form(info[0], spot)
+    need_form = len(form) == 0
     next_m = None
     if m_res[1]:
         club_ms = [m for m in m_res[0] if m["home"] == spot or m["away"] == spot]
         for m in club_ms:
-            if m["state"] == "post" and len(form) == 0:
+            if m["state"] == "post" and need_form:
                 my_sc = m["h_score"] if m["home"] == spot else m["a_score"]
                 op_sc = m["a_score"] if m["home"] == spot else m["h_score"]
                 if my_sc > op_sc:
@@ -1278,26 +1342,26 @@ def club(c, ctx):
     c.clear()
     rail(c, accent)
 
-    # Left: 24x24 hero pixel-art club crest!
-    draw_crest(c, spot, X0 + 5, 4, hero = True)
+    # Left: native 26x26 hero club crest centered vertically.
+    draw_crest(c, spot, X0 + 4, 3, hero = True)
 
-    # Center: Club name, rank/zone badge, record, points & GD.
+    # Center (x=42..118, 76px usable width): fits "SOUTHAMPTON" & "22W-12D-12L".
     cx = X0 + 34
-    c.text(clip(c, info[1], "5x7", 62), cx, 2, font = "5x7", color = accent)
+    c.text(clip(c, info[1], "5x7", 76), cx, 2, font = "5x7", color = accent)
 
     if row != None:
         rk = row["rank"]
         zcol = zone_color(rk)
         ztag = "PROMO" if rk <= 2 else ("PLAYOFF" if rk <= 6 else ("RELEG" if rk >= 22 else "EFL"))
-        c.badge("#" + str(rk) + " " + ztag, cx, 11, color = "black", bg = zcol, font = "4x5")
+        c.badge("#" + str(rk) + " " + ztag, cx, 11, color = contrast_fg(zcol), bg = zcol, font = "4x5")
         rec = str(row["w"]) + "W-" + str(row["d"]) + "D-" + str(row["l"]) + "L"
         gd_s = ("+" + str(row["gd"])) if row["gd"] > 0 else str(row["gd"])
-        c.text(clip(c, rec, "4x5", 50), cx, 20, font = "4x5", color = INK)
+        c.text(clip(c, rec, "4x5", 76), cx, 20, font = "4x5", color = INK)
         c.text(clip(c, str(row["pts"]) + " PTS  GD " + gd_s, "4x5", 76), cx, 26, font = "4x5", color = SOFT)
     else:
-        c.text("EFL CHAMPIONSHIP", cx, 13, font = "4x5", color = EFL_SKY)
+        c.text(clip(c, "EFL CHAMPIONSHIP", "4x5", 76), cx, 13, font = "4x5", color = EFL_SKY)
 
-    # Right: Recent form dots + next match.
+    # Right: Recent 5-match form tiles + next fixture.
     div_x = X0 + 114
     rx = div_x + 4
     rw = X1 - rx + 1
@@ -1311,7 +1375,7 @@ def club(c, ctx):
         for ch in form:
             fcol = PROMO_GREEN if ch == "W" else (LIVE_RED if ch == "L" else WARN_AMBER)
             c.rect(fx, 9, fx + 7, 15, fill = fcol)
-            c.text(ch, fx + 2, 10, font = "4x5", color = "black")
+            c.text(ch, fx + 2, 10, font = "4x5", color = contrast_fg(fcol))
             fx = fx + 9
 
     if next_m != None:

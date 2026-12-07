@@ -1,9 +1,9 @@
 gdn: 1
 id: efl-championship
-version: 0.1.0
+version: 0.2.0
 name: EFL Championship
 author: JakeOverstreet
-description: Live EFL Championship scores, GOAL! celebration alerts, goalscorers, standings, and club spotlight with unlimited team customization. Powered by open ESPN feeds — no API key required.
+description: Live EFL Championship scores, GOAL! celebration alerts, goalscorers, standings, and club spotlight with true-to-life pixel crests for all 24 clubs and unlimited team customization. Powered by open ESPN feeds — no API key required.
 category: Sports
 entry: app.star
 
@@ -17,6 +17,56 @@ pages:
   - results
   - table
   - club
+
+assets:
+  - BIR16.png
+  - BIR26.png
+  - BLK16.png
+  - BLK26.png
+  - BOL16.png
+  - BOL26.png
+  - BRC16.png
+  - BRC26.png
+  - BUR16.png
+  - BUR26.png
+  - CAR16.png
+  - CAR26.png
+  - CHA16.png
+  - CHA26.png
+  - DER16.png
+  - DER26.png
+  - LCN16.png
+  - LCN26.png
+  - MID16.png
+  - MID26.png
+  - MIL16.png
+  - MIL26.png
+  - NOR16.png
+  - NOR26.png
+  - PNE16.png
+  - PNE26.png
+  - POR16.png
+  - POR26.png
+  - QPR16.png
+  - QPR26.png
+  - SHU16.png
+  - SHU26.png
+  - SOU16.png
+  - SOU26.png
+  - STK16.png
+  - STK26.png
+  - SWA16.png
+  - SWA26.png
+  - WAT16.png
+  - WAT26.png
+  - WBA16.png
+  - WBA26.png
+  - WHU16.png
+  - WHU26.png
+  - WOL16.png
+  - WOL26.png
+  - WXM16.png
+  - WXM26.png
 
 inputs:
   - key: teams
@@ -60,7 +110,7 @@ inputs:
     app_input_type: dropdown
     type: choice
     label: Spotlight club
-    default: "WOL"
+    default: "AUTO"
     choices:
       - "AUTO"
       - "BIR"

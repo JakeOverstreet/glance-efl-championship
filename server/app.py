@@ -9,7 +9,7 @@ Usage:
     python server/app.py
 
 Glance Setup App -> Private Apps URLs (replace <host> with your LAN IP / host):
-    http://<host>:8090/png/live?teams=WOL&spotlight=WOL
+    http://<host>:8090/png/live?teams=WOL&spotlight=AUTO
     http://<host>:8090/png/scores?showall=true
     http://<host>:8090/png/results?teams=WOL
     http://<host>:8090/png/table?teams=WOL,WXM,WHU
@@ -17,24 +17,33 @@ Glance Setup App -> Private Apps URLs (replace <host> with your LAN IP / host):
 """
 from __future__ import annotations
 
+import collections
 import io
+import logging
 import os
-import time
 import threading
+import time
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict
 
 import requests
 from flask import Flask, Response, jsonify, request
+from PIL import Image
 
-from gdn.scene import render_scene
-from gdn.starhost import run_star_app_sandboxed
+from gdn.scene import SceneError, render_scene
+from gdn.starhost import StarError, run_star_app_sandboxed
 
 ROOT = Path(__file__).resolve().parent.parent
 APP_DIR = ROOT / "apps" / "efl-championship"
 VALID_PAGES = ("live", "scores", "results", "table", "club")
 ESPN_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.2/scoreboard"
 
+PNG_CACHE_TTL_S = 15.0
+MAX_PNG_CACHE = 128
+POLL_MIN_INTERVAL_S = 20.0
+GOAL_BANNER_DURATION_S = 75.0
+
+logger = logging.getLogger("glance_efl")
 app = Flask(__name__)
 
 # Lightweight in-memory state for fast live goal detection on Private App polling.
@@ -42,38 +51,68 @@ _state_lock = threading.Lock()
 _last_scores: Dict[str, tuple[int, int]] = {}
 _recent_goal_until: Dict[str, float] = {}  # team_abbr -> unix timestamp until banner ends
 _last_poll_ts: float = 0.0
+
 _cache_lock = threading.Lock()
-_png_cache: Dict[tuple, tuple[float, bytes]] = {}
+_png_cache: "collections.OrderedDict[tuple, tuple[float, bytes]]" = collections.OrderedDict()
 
 
-def _check_live_goals(tracked: list[str]) -> bool:
-    """Poll ESPN eng.2 scoreboard (max once per 20s) to detect fresh live goals."""
+def _is_truthy(val: str) -> bool:
+    return val.strip().lower() in ("true", "1", "yes", "on")
+
+
+def _has_active_goal_locked(tracked: list[str], show_all: bool, now: float) -> bool:
+    # Prune expired goal banners while holding _state_lock.
+    expired = [k for k, ts in _recent_goal_until.items() if ts <= now]
+    for k in expired:
+        del _recent_goal_until[k]
+    if show_all:
+        return len(_recent_goal_until) > 0
+    return any(_recent_goal_until.get(t, 0.0) > now for t in tracked)
+
+
+def _check_live_goals(tracked: list[str], show_all: bool = False) -> bool:
+    """Poll ESPN eng.2 scoreboard (max once per 20s) to detect fresh live goals.
+
+    Only records a live goal banner when the live match also carries scoring
+    details (avoiding false banners for older matches when ESPN score updates
+    precede goalscorer details). Transient ESPN errors preserve any currently
+    active banner instead of cutting it short.
+    """
     global _last_poll_ts
     now = time.time()
     with _state_lock:
-        if now - _last_poll_ts < 20.0:
-            return any(_recent_goal_until.get(t, 0.0) > now for t in tracked)
+        if now - _last_poll_ts < POLL_MIN_INTERVAL_S:
+            return _has_active_goal_locked(tracked, show_all, now)
         _last_poll_ts = now
 
     try:
         resp = requests.get(
             ESPN_SCOREBOARD,
-            headers={"User-Agent": "glance-efl-championship/0.1"},
+            headers={"User-Agent": "glance-efl-championship/0.2"},
             timeout=4,
         )
         if resp.status_code != 200:
-            return False
+            with _state_lock:
+                return _has_active_goal_locked(tracked, show_all, time.time())
         data = resp.json()
     except Exception:
-        return False
+        with _state_lock:
+            return _has_active_goal_locked(tracked, show_all, time.time())
 
+    now = time.time()
+    active_ids = set()
     with _state_lock:
-        for ev in data.get("events", []):
+        for ev in data.get("events", []) or []:
             comp = (ev.get("competitions") or [{}])[0]
-            state = str(comp.get("status", {}).get("type", {}).get("state", "")).lower()
-            if state != "in":
+            st_type = comp.get("status", {}).get("type", {})
+            state = str(st_type.get("state", "")).lower()
+            short_detail = str(st_type.get("shortDetail", "")).upper()
+            if state != "in" or short_detail in ("HT", "FT", "AET", "PEN"):
                 continue
             eid = str(ev.get("id", ""))
+            if not eid:
+                continue
+            active_ids.add(eid)
             comps = comp.get("competitors") or []
             if len(comps) < 2:
                 continue
@@ -87,36 +126,60 @@ def _check_live_goals(tracked: list[str]) -> bool:
             except (TypeError, ValueError):
                 continue
 
+            has_scoring_detail = any(
+                d.get("scoringPlay") is True and d.get("shootout") is not True
+                for d in (comp.get("details") or [])
+            )
+
             prev = _last_scores.get(eid)
             _last_scores[eid] = (hs, as_)
-            if prev is not None and (hs > prev[0] or as_ > prev[1]):
-                if hs > prev[0]:
-                    _recent_goal_until[h_abbr] = now + 75.0
-                if as_ > prev[1]:
-                    _recent_goal_until[a_abbr] = now + 75.0
+            if prev is not None and has_scoring_detail and (hs > prev[0] or as_ > prev[1]):
+                if hs > prev[0] and h_abbr:
+                    _recent_goal_until[h_abbr] = now + GOAL_BANNER_DURATION_S
+                if as_ > prev[1] and a_abbr:
+                    _recent_goal_until[a_abbr] = now + GOAL_BANNER_DURATION_S
 
-        return any(_recent_goal_until.get(t, 0.0) > now for t in tracked)
+        # Prune completed/inactive matches from _last_scores so it never grows unbounded.
+        for stale_id in [k for k in _last_scores if k not in active_ids]:
+            del _last_scores[stale_id]
+
+        return _has_active_goal_locked(tracked, show_all, now)
 
 
-def _extract_inputs() -> dict:
+def _extract_inputs(page: str) -> dict:
     teams_raw = request.args.get("teams", "WOL").strip().upper() or "WOL"
-    showall = request.args.get("showall", "false").strip().lower()
-    spotlight = request.args.get("spotlight", "WOL").strip().upper() or "WOL"
+    showall_raw = request.args.get("showall", "false").strip().lower()
+    show_all = _is_truthy(showall_raw)
+    spotlight = request.args.get("spotlight", "AUTO").strip().upper() or "AUTO"
     timezone = request.args.get("timezone", "America/New_York").strip() or "America/New_York"
     goalalert = request.args.get("goalalert", "live").strip().lower() or "live"
 
-    tracked = [t.strip() for t in teams_raw.split(",") if t.strip()]
-    if goalalert == "live" and _check_live_goals(tracked):
-        # Escalate to GOAL! banner immediately when our stateful poller spots a score jump.
-        goalalert = "always"
+    # Only poll live goal state for the `live` page when live goal alerts are enabled.
+    if page == "live" and goalalert == "live":
+        tracked = [t.strip() for t in teams_raw.split(",") if t.strip()]
+        if spotlight != "AUTO" and spotlight not in tracked:
+            tracked.append(spotlight)
+        if _check_live_goals(tracked, show_all=show_all):
+            goalalert = "always"
 
     return {
         "teams": teams_raw,
-        "showall": showall,
+        "showall": "true" if show_all else "false",
         "spotlight": spotlight,
         "timezone": timezone,
         "goalalert": goalalert,
     }
+
+
+def _cache_put(cache_key: tuple, now: float, raw: bytes) -> None:
+    with _cache_lock:
+        expired = [k for k, (ts, _) in _png_cache.items() if (now - ts) >= PNG_CACHE_TTL_S]
+        for k in expired:
+            del _png_cache[k]
+        _png_cache[cache_key] = (now, raw)
+        _png_cache.move_to_end(cache_key)
+        while len(_png_cache) > MAX_PNG_CACHE:
+            _png_cache.popitem(last=False)
 
 
 def _render_png(page: str, inputs: dict, scale: int = 1) -> bytes:
@@ -124,7 +187,8 @@ def _render_png(page: str, inputs: dict, scale: int = 1) -> bytes:
     now = time.time()
     with _cache_lock:
         hit = _png_cache.get(cache_key)
-        if hit and (now - hit[0]) < 15.0:
+        if hit and (now - hit[0]) < PNG_CACHE_TTL_S:
+            _png_cache.move_to_end(cache_key)
             return hit[1]
 
     page_idx = VALID_PAGES.index(page) + 1
@@ -132,15 +196,13 @@ def _render_png(page: str, inputs: dict, scale: int = 1) -> bytes:
     canvases = render_scene(scene, asset_dir=APP_DIR)
     img = canvases[page].img
     if scale > 1:
-        from PIL import Image
-        img = img.resize((img.width * scale, img.height * scale), Image.NEAREST)
+        img = img.resize((img.width * scale, img.height * scale), Image.Resampling.NEAREST)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     raw = buf.getvalue()
 
-    with _cache_lock:
-        _png_cache[cache_key] = (now, raw)
+    _cache_put(cache_key, time.time(), raw)
     return raw
 
 
@@ -150,9 +212,21 @@ def serve_png(page: str):
     page = page.lower()
     if page not in VALID_PAGES:
         return jsonify({"error": f"unknown page {page!r}", "valid": list(VALID_PAGES)}), 404
-    scale = max(1, min(8, int(request.args.get("scale", "1") or "1")))
-    inputs = _extract_inputs()
-    png = _render_png(page, inputs, scale=scale)
+
+    raw_scale = request.args.get("scale", "1").strip() or "1"
+    try:
+        scale = int(raw_scale)
+    except ValueError:
+        return jsonify({"error": f"invalid scale {raw_scale!r}; expected integer 1..8"}), 400
+    scale = max(1, min(8, scale))
+
+    inputs = _extract_inputs(page)
+    try:
+        png = _render_png(page, inputs, scale=scale)
+    except (StarError, SceneError, Exception) as exc:
+        logger.exception("Failed rendering page %s", page)
+        return jsonify({"error": "render_failed", "detail": str(exc)}), 503
+
     return Response(
         png,
         mimetype="image/png",
@@ -191,7 +265,7 @@ def simulator():
   button { background:#fdb913; color:#0b0e14; font-weight:700; border:none; cursor:pointer; }
   .grid { display:flex; flex-direction:column; gap:10px; margin-top:16px; }
   .card { background:#111622; border:1px solid #1e293b; border-radius:8px; padding:10px 12px; }
-  .card span { font-size:12px; color:#94a3b8; font-family:monospace; }
+  .card span { font-size:12px; color:#94a3b8; font-family:monospace; word-break:break-all; }
   .card img { display:block; width:100%; max-width:768px; image-rendering:pixelated; margin-top:6px; border-radius:4px; }
 </style>
 </head>
@@ -202,38 +276,59 @@ def simulator():
   <div class="bezel"><div id="track" class="track"></div></div>
   <div class="controls">
     <div><label>Teams (comma-separated, unlimited)</label><input id="teams" value="WOL,WXM,WHU,SOU"></div>
-    <div><label>Spotlight Club</label><input id="spotlight" value="WOL"></div>
+    <div><label>Spotlight Club</label><input id="spotlight" value="AUTO"></div>
     <div><label>Show All 24 Teams</label><select id="showall"><option value="false">Selected teams only</option><option value="true">All 24 clubs</option></select></div>
     <div><label>Goal Alert Mode</label><select id="goalalert"><option value="live">Live goals only</option><option value="always">Preview GOAL! banner</option><option value="off">Off</option></select></div>
     <div><label>Time Zone</label><input id="timezone" value="America/New_York"></div>
-    <div style="display:flex;align-items:end"><button onclick="reloadFrames()">Update Board</button></div>
+    <div style="display:flex;align-items:end"><button type="button" id="updateBtn">Update Board</button></div>
   </div>
   <div id="grid" class="grid"></div>
 </div>
 <script>
 const pages = ['live','scores','results','table','club'];
-function qs() {
-  return new URLSearchParams({
+function buildParams(includeScale) {
+  const params = new URLSearchParams({
     teams: document.getElementById('teams').value,
     spotlight: document.getElementById('spotlight').value,
     showall: document.getElementById('showall').value,
     goalalert: document.getElementById('goalalert').value,
-    timezone: document.getElementById('timezone').value,
-    scale: '4',
-    t: String(Date.now())
-  }).toString();
+    timezone: document.getElementById('timezone').value
+  });
+  if (includeScale) {
+    params.set('scale', '4');
+    params.set('t', String(Date.now()));
+  }
+  return params.toString();
 }
 function reloadFrames() {
-  const q = qs();
-  const imgs = pages.map(p => `/png/${p}?${q}`);
+  const qImg = buildParams(true);
+  const qClean = buildParams(false);
   const track = document.getElementById('track');
-  track.innerHTML = [...imgs, ...imgs].map(u => `<img src="${u}" alt="">`).join('');
-  document.getElementById('grid').innerHTML = pages.map((p, i) => `
-    <div class="card">
-      <span>GET /png/${p}?${q.replace(/&scale=4&t=.*/,'')}</span>
-      <img src="${imgs[i]}" alt="${p}">
-    </div>`).join('');
+  const grid = document.getElementById('grid');
+  track.replaceChildren();
+  grid.replaceChildren();
+
+  const urls = pages.map(p => `/png/${p}?${qImg}`);
+  for (const u of [...urls, ...urls]) {
+    const img = document.createElement('img');
+    img.src = u;
+    img.alt = 'Glance LED frame';
+    track.appendChild(img);
+  }
+  pages.forEach((p, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    const label = document.createElement('span');
+    label.textContent = `GET /png/${p}?${qClean}`;
+    const img = document.createElement('img');
+    img.src = urls[idx];
+    img.alt = p;
+    card.appendChild(label);
+    card.appendChild(img);
+    grid.appendChild(card);
+  });
 }
+document.getElementById('updateBtn').addEventListener('click', reloadFrames);
 reloadFrames();
 </script>
 </body>
